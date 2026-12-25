@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.14.0"
+      - key: PORT
+        value: "3001"
+      - key: DB_PATH
+        value: "./data/twiggy.db"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: "gemini-3.5-flash-lite"
+      - key: ORDER_STEP_SECONDS
+        value: "12"
+      - key: CONFIRMATION_TTL_SECONDS
+        value: "600"
