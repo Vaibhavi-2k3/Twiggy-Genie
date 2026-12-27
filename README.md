@@ -1,4 +1,4 @@
-# Twiggy Genie 🍛🤖
+# Twiggy Genie 
 
 **Order food safely from any AI assistant over MCP — or from Genie, Twiggy's own streaming web agent.**
 
