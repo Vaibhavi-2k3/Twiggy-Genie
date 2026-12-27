@@ -185,3 +185,31 @@ All 10 test groups (seed integrity, alias normalization, diet hierarchy, hidden 
 3. Add `GEMINI_API_KEY` in Render Environment Variables.
 4. Deploy — Render serves the UI, REST API, and `/mcp` from a single URL.
 5. Verify `GET /api/health` and `POST /api/eval/token`.
+
+---
+
+## Test Logins & Demo Access
+
+* **Instant Demo (no signup required):** Open the live app and click **`Instant Demo (No Signup)`** — mints a fresh isolated account via `POST /api/eval/token` with a copyable MCP Bearer token inside the Profile modal.
+* **Signup / Email OTP / Forgot Password:** Click **`Sign Up / Log In`** → Register with any email and a strong password (6+ chars, uppercase, number, symbol, e.g. `Twiggy@123`). Without `RESEND_API_KEY` configured, OTP codes are shown transparently in a demo preview banner.
+
+## Feature Status
+
+| Requirement | Status |
+| :--- | :---: |
+| M1 Auth, Profile & Per-User Isolation (+ Password Rules, Email OTP, Forgot Password) | Done |
+| M2 Commerce API, Filters, Distance ETA, Closed-Restaurant Rules & Order Simulator | Done |
+| M3 Remote Streamable HTTP MCP Server (`/mcp`, all 8 required tools + 3 helpers) | Done |
+| M4 Genie Web Agent (multi-turn edits, clarifying question, confirm before ordering) | Done |
+| M5 Code-Level Guardrails (allergen, diet, `> ₹2,000` double confirm, injection defense) | Done |
+| M6 Reproducible Eval Harness (`npm run eval`) & Real Metrics | Done |
+| G1 Streaming Chat + Expandable Tool-Call Trace | Done |
+| G2 Preference Memory & Reorder | Done |
+| G3 Live SSE Order Tracking | Done |
+| Bonus: Hinglish, Time-of-Day Suggestions, Toggle Voice Input/Output, Past Chats Sidebar | Done |
+
+## AI Usage Log
+
+* **Where AI assisted:** Initial project scaffolding, React/Tailwind UI layout (landing page, auth cards, chat sidebar), repetitive test boilerplate, and drafting docs.
+* **Where I verified & changed output:** Audited the raw dataset directly (found `spice_level: 0` on 430 dishes vs README's `1–5`, 8 exact prompt-injected descriptions, duplicate dish names inside `R007`, non-existent `"Spice House 7"`, 62 `nonveg` dishes carrying `egg` allergen, and 0 veg biryanis in Pune), switched `gemini-2.5-flash` → `gemini-3.5-flash-lite` after a live `404`, fixed duplicated `SpeechRecognition` voice transcripts, fixed `MAX_TOOL_ROUNDS` canned fallbacks and an eval false-positive regex, and verified all 22 checks live against Render.
+* **Kept strictly deterministic (no LLM trust):** Allergen checks, diet hierarchy, closed-restaurant blocking, SHA-256 `cart_hash` confirmation IDs, `> ₹2,000` re-confirmation, delivery address source, hashed OTPs, and order state transitions.
