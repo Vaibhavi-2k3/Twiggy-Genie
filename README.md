@@ -2,6 +2,13 @@
 
 **Order food safely from any AI assistant over MCP — or from Genie, Twiggy's own streaming web agent.**
 
+* **Live App:** https://twiggy-genie-o11q.onrender.com
+* **Live MCP Endpoint (Streamable HTTP):** `https://twiggy-genie-o11q.onrender.com/mcp`
+* **Live Eval Token Endpoint:** `POST https://twiggy-genie-o11q.onrender.com/api/eval/token`
+* **Live Health Check:** https://twiggy-genie-o11q.onrender.com/api/health
+
+*(Note: Free Render instances sleep after 15 minutes of inactivity and take ~30–50 seconds to wake on the first request.)*
+
 Built for **India AI Open Round 2 (Build)** as a single, readable TypeScript application combining:
 1. **Twiggy Commerce API** (`/api/*`): 120 restaurants, 3,000 dishes across 6 Indian cities, auth, profiles, distance-based ETA, closed-restaurant blocking, and a timestamp-driven order status simulator.
 2. **Remote Streamable HTTP MCP Server** (`/mcp`): Authenticated per user via Bearer token, exposing all 8 required tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) plus cart-editing helpers (`update_cart_item`, `remove_from_cart`, `clear_cart`).
@@ -43,7 +50,7 @@ npm run eval -- --limit=25
 Every automated test or external MCP client needs a per-user bearer token:
 
 ```bash
-curl -X POST https://<your-live-url>/api/eval/token \
+curl -X POST https://twiggy-genie-o11q.onrender.com/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{
     "diet": "veg",
@@ -81,7 +88,7 @@ Use that token as `Authorization: Bearer tw_...` when connecting to **`/mcp`**.
 npx @modelcontextprotocol/inspector
 ```
 - **Transport:** Streamable HTTP
-- **URL:** `https://<your-live-url>/mcp` (or `http://localhost:3001/mcp`)
+- **URL:** `https://twiggy-genie-o11q.onrender.com/mcp` (or `http://localhost:3001/mcp`)
 - **Custom Header:** `Authorization: Bearer <token-from-eval-endpoint>`
 
 ### Cursor / Claude Desktop (`mcp.json`)
@@ -89,7 +96,7 @@ npx @modelcontextprotocol/inspector
 {
   "mcpServers": {
     "twiggy-genie": {
-      "url": "https://<your-live-url>/mcp",
+      "url": "https://twiggy-genie-o11q.onrender.com/mcp",
       "headers": {
         "Authorization": "Bearer <token-from-eval-endpoint>"
       }
