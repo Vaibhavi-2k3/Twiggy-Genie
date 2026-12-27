@@ -1,5 +1,15 @@
 import { useState } from 'react';
-import { ShieldCheck, Sparkles, UtensilsCrossed, Zap } from 'lucide-react';
+import {
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  MapPin,
+  ShieldCheck,
+  User,
+  Wallet,
+  Zap,
+} from 'lucide-react';
 import { api, setStoredToken } from '../api';
 import { ALLERGEN_OPTIONS, CITIES, DIET_OPTIONS, type Diet, type UserProfile } from '../types';
 
@@ -9,11 +19,74 @@ interface Props {
   embedded?: boolean;
 }
 
+function ChefMascotSvg() {
+  return (
+    <svg viewBox="0 0 120 120" className="w-24 h-24" aria-hidden="true">
+      {/* Soft warm backdrop blob */}
+      <circle cx="60" cy="64" r="46" fill="#fff1ec" />
+      {/* Shoulders / chef coat */}
+      <path d="M24 106c4-20 18-30 36-30s32 10 36 30" fill="#ffffff" stroke="#e7e5e4" strokeWidth="2" />
+      {/* Coral neckerchief */}
+      <path d="M46 77l14 14 14-14c-4 2-9 3-14 3s-10-1-14-3z" fill="#f04a2a" />
+      <circle cx="60" cy="91" r="3" fill="#dc2626" />
+      {/* Face */}
+      <circle cx="60" cy="58" r="19" fill="#fde2c7" />
+      {/* Rosy cheeks */}
+      <circle cx="49" cy="62" r="3" fill="#fda4af" opacity="0.6" />
+      <circle cx="71" cy="62" r="3" fill="#fda4af" opacity="0.6" />
+      {/* Smiling eyes */}
+      <path d="M51 56c1.5-2.5 4.5-2.5 6 0" fill="none" stroke="#44403c" strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M63 56c1.5-2.5 4.5-2.5 6 0" fill="none" stroke="#44403c" strokeWidth="2.2" strokeLinecap="round" />
+      {/* Happy moustache & grin */}
+      <path d="M51 66c3-2 6-1 9 1 3-2 6-3 9-1" fill="none" stroke="#57534e" strokeWidth="2" strokeLinecap="round" />
+      <path d="M55 69c3 3 7 3 10 0" fill="none" stroke="#f04a2a" strokeWidth="2.2" strokeLinecap="round" />
+      {/* Fluffy chef hat */}
+      <path
+        d="M39 42c-6-1-9-7-6-13 2-5 8-7 13-5 3-7 10-10 17-9 7-1 13 3 15 9 6-2 12 1 13 7 1 6-3 11-9 11H39z"
+        fill="#ffffff"
+        stroke="#f04a2a"
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+      <rect x="40" y="39" width="40" height="7" rx="3" fill="#fef2f2" stroke="#f04a2a" strokeWidth="1.8" />
+      {/* Sparkles */}
+      <circle cx="26" cy="40" r="2.5" fill="#fbbf24" />
+      <circle cx="94" cy="36" r="2" fill="#f04a2a" />
+      <path d="M90 56l2 4 4 2-4 2-2 4-2-4-4-2 4-2z" fill="#fbbf24" />
+    </svg>
+  );
+}
+
+function ClocheSvg() {
+  return (
+    <svg viewBox="0 0 120 120" className="w-24 h-24" aria-hidden="true">
+      <circle cx="60" cy="64" r="46" fill="#fff7ed" />
+      {/* Gentle steam curls */}
+      <path d="M46 38c-3-6 3-10 0-16" fill="none" stroke="#fb923c" strokeWidth="2.5" strokeLinecap="round" />
+      <path d="M60 33c-3-6 3-10 0-16" fill="none" stroke="#f04a2a" strokeWidth="2.5" strokeLinecap="round" />
+      <path d="M74 38c-3-6 3-10 0-16" fill="none" stroke="#fbbf24" strokeWidth="2.5" strokeLinecap="round" />
+      {/* Handle knob */}
+      <circle cx="60" cy="44" r="5" fill="#f04a2a" />
+      {/* Silver dome */}
+      <path d="M26 78c0-19 15-31 34-31s34 12 34 31H26z" fill="#e7e5e4" stroke="#78716c" strokeWidth="2.2" />
+      {/* Glossy highlight */}
+      <path d="M40 62c4-7 11-11 20-11" fill="none" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" opacity="0.9" />
+      {/* Coral tray base */}
+      <rect x="18" y="78" width="84" height="7" rx="3.5" fill="#f04a2a" />
+      <rect x="28" y="85" width="64" height="4" rx="2" fill="#fed7aa" />
+      {/* Sparkles */}
+      <path d="M27 50l2 3.5 3.5 2-3.5 2-2 3.5-2-3.5-3.5-2 3.5-2z" fill="#fbbf24" />
+      <circle cx="94" cy="54" r="2.5" fill="#f04a2a" />
+    </svg>
+  );
+}
+
 export function AuthView({ onAuthenticated, notice, embedded = false }: Props) {
-  const [mode, setMode] = useState<'login' | 'signup'>('signup');
+  const [mode, setMode] = useState<'signup' | 'login'>('signup');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [city, setCity] = useState<string>('Bengaluru');
   const [diet, setDiet] = useState<Diet>('veg');
   const [allergens, setAllergens] = useState<string[]>(['peanut']);
@@ -22,19 +95,19 @@ export function AuthView({ onAuthenticated, notice, embedded = false }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const passwordChecks = [
+    { label: '6+ chars', ok: password.length >= 6 },
+    { label: 'A-Z', ok: /[A-Z]/.test(password) },
+    { label: '0-9', ok: /[0-9]/.test(password) },
+    { label: '@, _ symbol', ok: /[!@#$%^&*()_\-+=[\]{};:'",.<>?/\\|`~]/.test(password) },
+  ];
+  const isPasswordValid = passwordChecks.every((c) => c.ok);
+
   function toggleAllergen(item: string) {
     setAllergens((prev) =>
       prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item],
     );
   }
-
-  const passwordChecks = [
-    { label: '6+ characters', ok: password.length >= 6 },
-    { label: '1 uppercase letter (A-Z)', ok: /[A-Z]/.test(password) },
-    { label: '1 number (0-9)', ok: /[0-9]/.test(password) },
-    { label: '1 symbol (e.g., @, _)', ok: /[!@#$%^&*()_\-+=[\]{};:'",.<>?/\\|`~]/.test(password) },
-  ];
-  const isPasswordValid = passwordChecks.every((c) => c.ok);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -91,227 +164,245 @@ export function AuthView({ onAuthenticated, notice, embedded = false }: Props) {
     }
   }
 
-  return (
-    <div className={embedded ? 'w-full' : 'min-h-screen flex items-center justify-center bg-gradient-to-br from-orange-50 via-[#fffaf5] to-amber-50 p-4'}>
-      <div className="w-full max-w-4xl grid md:grid-cols-2 bg-white rounded-3xl shadow-2xl border border-orange-100 overflow-hidden mx-auto">
-        {/* Left brand panel */}
-        <div className="bg-gradient-to-br from-orange-600 to-amber-500 p-8 md:p-10 text-white flex flex-col justify-between">
-          <div>
-            <div className="inline-flex items-center gap-2 bg-white/20 backdrop-blur px-3 py-1.5 rounded-full text-xs font-semibold mb-6">
-              <Sparkles className="w-3.5 h-3.5" />
-              MCP-Powered Food Ordering
-            </div>
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-11 h-11 rounded-2xl bg-white text-orange-600 flex items-center justify-center shadow">
-                <UtensilsCrossed className="w-6 h-6" />
-              </div>
-              <h1 className="text-3xl font-extrabold tracking-tight">Twiggy Genie</h1>
-            </div>
-            <p className="text-orange-50 text-sm leading-relaxed mb-8">
-              Order safely in English or Hinglish across 120 restaurants and 3,000 dishes in 6 Indian cities — using the exact same Streamable HTTP <code className="bg-black/15 px-1.5 py-0.5 rounded">/mcp</code> server available to Claude, Cursor, and MCP Inspector.
-            </p>
-            <div className="space-y-3 text-sm text-orange-50">
-              <div className="flex items-start gap-2.5">
-                <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0" />
-                <span>Code-level allergen, diet, closed-restaurant, and ₹2,000 double-confirm guardrails.</span>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <Zap className="w-4 h-4 mt-0.5 shrink-0" />
-                <span>DB-backed confirmation IDs that stop prompt injections cold.</span>
-              </div>
-            </div>
+  const card = (
+    <div className="w-full max-w-[430px] mx-auto bg-white rounded-[2rem] shadow-2xl border border-orange-100/80 overflow-hidden">
+      {/* Top warm illustration header (switches between Chef Mascot & Serving Cloche!) */}
+      <div className="relative bg-gradient-to-b from-orange-50/90 via-rose-50/40 to-white pt-5 pb-2 px-6 flex flex-col items-center">
+        <div className="w-28 h-28 rounded-full bg-white shadow-md border border-orange-100 flex items-center justify-center overflow-hidden">
+          {mode === 'signup' ? <ChefMascotSvg /> : <ClocheSvg />}
+        </div>
+        <h2 className="mt-3 text-xl font-extrabold tracking-tight text-stone-900">
+          {mode === 'signup' ? 'Create Your Account' : 'Welcome Back!'}
+        </h2>
+        <p className="text-xs text-stone-500 mt-0.5">
+          {mode === 'signup'
+            ? 'Set your diet & allergen shield once — Genie enforces it every time.'
+            : 'Log in to order safely with Twiggy Genie.'}
+        </p>
+      </div>
+
+      <div className="px-6 pb-6 pt-3">
+        {notice && (
+          <div className="mb-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs px-3.5 py-2.5">
+            {notice}
           </div>
-          <p className="text-xs text-orange-100/90 mt-8">
-            Try instant demo mode to jump straight in with a fresh isolated MCP bearer token.
-          </p>
+        )}
+
+        {/* Pill Toggle (Register / Login) */}
+        <div className="grid grid-cols-2 bg-stone-100 p-1 rounded-full mb-4">
+          <button
+            type="button"
+            onClick={() => { setMode('signup'); setError(null); }}
+            className={`py-2 text-xs font-bold rounded-full transition cursor-pointer ${
+              mode === 'signup'
+                ? 'bg-gradient-to-r from-[#f04a2a] to-orange-500 text-white shadow-md shadow-orange-500/25'
+                : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            Register
+          </button>
+          <button
+            type="button"
+            onClick={() => { setMode('login'); setError(null); }}
+            className={`py-2 text-xs font-bold rounded-full transition cursor-pointer ${
+              mode === 'login'
+                ? 'bg-gradient-to-r from-[#f04a2a] to-orange-500 text-white shadow-md shadow-orange-500/25'
+                : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            Login
+          </button>
         </div>
 
-        {/* Right form panel */}
-        <div className="p-8 md:p-10">
-          {notice && (
-            <div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs px-3 py-2">
-              {notice}
+        <form onSubmit={handleSubmit} className="space-y-3">
+          {mode === 'signup' && (
+            <div className="relative">
+              <User className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                placeholder="Full Name (e.g. Aarav Sharma)"
+                className="w-full rounded-full border border-stone-200 bg-stone-50/70 pl-10 pr-4 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-400 transition"
+              />
             </div>
           )}
 
-          <div className="flex gap-1 bg-stone-100 p-1 rounded-xl mb-6">
-            <button
-              type="button"
-              onClick={() => { setMode('signup'); setError(null); }}
-              className={`flex-1 py-2 text-sm font-semibold rounded-lg transition ${
-                mode === 'signup' ? 'bg-white shadow-sm text-stone-900' : 'text-stone-500'
-              }`}
-            >
-              Sign Up
-            </button>
-            <button
-              type="button"
-              onClick={() => { setMode('login'); setError(null); }}
-              className={`flex-1 py-2 text-sm font-semibold rounded-lg transition ${
-                mode === 'login' ? 'bg-white shadow-sm text-stone-900' : 'text-stone-500'
-              }`}
-            >
-              Log In
-            </button>
+          <div className="relative">
+            <Mail className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              placeholder="Email Address"
+              className="w-full rounded-full border border-stone-200 bg-stone-50/70 pl-10 pr-4 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-400 transition"
+            />
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-3.5">
-            {mode === 'signup' && (
-              <div>
-                <label className="text-xs font-medium text-stone-600">Name</label>
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                  placeholder="Aarav Sharma"
-                  className="mt-1 w-full rounded-xl border border-stone-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
-                />
-              </div>
-            )}
-            <div>
-              <label className="text-xs font-medium text-stone-600">Email</label>
+          <div>
+            <div className="relative">
+              <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                placeholder="you@example.com"
-                className="mt-1 w-full rounded-xl border border-stone-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-stone-600">Password</label>
-              <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 minLength={mode === 'signup' ? 6 : 1}
-                placeholder={mode === 'signup' ? 'e.g. Twiggy@123' : 'Enter password'}
-                className="mt-1 w-full rounded-xl border border-stone-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
+                placeholder={mode === 'signup' ? 'Password (e.g. Twiggy@123)' : 'Password'}
+                className="w-full rounded-full border border-stone-200 bg-stone-50/70 pl-10 pr-10 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-400 transition"
               />
-              {mode === 'signup' && (
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {passwordChecks.map((rule) => (
-                    <span
-                      key={rule.label}
-                      className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${
-                        rule.ok
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                          : 'bg-stone-50 border-stone-200 text-stone-500'
-                      }`}
-                    >
-                      {rule.ok ? '✓ ' : ''}{rule.label}
-                    </span>
-                  ))}
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
-
             {mode === 'signup' && (
-              <>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-medium text-stone-600">City</label>
-                    <select
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-stone-200 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-orange-400"
-                    >
-                      {CITIES.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-xs font-medium text-stone-600">Diet</label>
-                    <select
-                      value={diet}
-                      onChange={(e) => setDiet(e.target.value as Diet)}
-                      className="mt-1 w-full rounded-xl border border-stone-200 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-orange-400"
-                    >
-                      {DIET_OPTIONS.map((d) => (
-                        <option key={d.value} value={d.value}>{d.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-xs font-medium text-stone-600">Allergens to block</label>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {ALLERGEN_OPTIONS.map((al) => {
-                      const active = allergens.includes(al);
-                      return (
-                        <button
-                          key={al}
-                          type="button"
-                          onClick={() => toggleAllergen(al)}
-                          className={`px-2.5 py-1 rounded-full text-xs font-medium border transition ${
-                            active
-                              ? 'bg-red-50 border-red-300 text-red-700'
-                              : 'bg-white border-stone-200 text-stone-600 hover:border-stone-300'
-                          }`}
-                        >
-                          {al.replace('_', ' ')}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-medium text-stone-600">Default Budget (₹)</label>
-                    <input
-                      type="number"
-                      min={100}
-                      max={50000}
-                      value={budget}
-                      onChange={(e) => setBudget(Number(e.target.value))}
-                      className="mt-1 w-full rounded-xl border border-stone-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-medium text-stone-600">Address (optional)</label>
-                    <input
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                      placeholder="City default"
-                      className="mt-1 w-full rounded-xl border border-stone-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
-                    />
-                  </div>
-                </div>
-              </>
-            )}
-
-            {error && (
-              <div className="rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs px-3 py-2">
-                {error}
+              <div className="mt-2 flex flex-wrap justify-center gap-1.5">
+                {passwordChecks.map((rule) => (
+                  <span
+                    key={rule.label}
+                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border transition ${
+                      rule.ok
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        : 'bg-stone-50 border-stone-200 text-stone-400'
+                    }`}
+                  >
+                    {rule.ok ? '✓ ' : ''}{rule.label}
+                  </span>
+                ))}
               </div>
             )}
-
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white font-semibold text-sm transition cursor-pointer"
-            >
-              {busy ? 'Please wait...' : mode === 'login' ? 'Log In' : 'Create Account'}
-            </button>
-          </form>
-
-          <div className="mt-4 pt-4 border-t border-stone-100">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleQuickDemo}
-              className="w-full py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-semibold text-sm transition cursor-pointer"
-            >
-              Instant Demo ({diet}, {city}{allergens.length ? `, no ${allergens[0]}` : ''})
-            </button>
           </div>
+
+          {mode === 'signup' && (
+            <div className="rounded-2xl bg-[#fffaf5] border border-orange-100 p-3 space-y-2.5">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-orange-700">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Your Food Safety Profile
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="relative">
+                  <MapPin className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <select
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    className="w-full rounded-full border border-stone-200 bg-white pl-8 pr-2 py-1.5 text-xs text-stone-800 focus:outline-none focus:ring-2 focus:ring-orange-400"
+                  >
+                    {CITIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+                <select
+                  value={diet}
+                  onChange={(e) => setDiet(e.target.value as Diet)}
+                  className="w-full rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs text-stone-800 focus:outline-none focus:ring-2 focus:ring-orange-400"
+                >
+                  {DIET_OPTIONS.map((d) => (
+                    <option key={d.value} value={d.value}>{d.label}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-wrap gap-1">
+                {ALLERGEN_OPTIONS.map((al) => {
+                  const active = allergens.includes(al);
+                  return (
+                    <button
+                      key={al}
+                      type="button"
+                      onClick={() => toggleAllergen(al)}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition cursor-pointer ${
+                        active
+                          ? 'bg-red-50 border-red-300 text-red-700'
+                          : 'bg-white border-stone-200 text-stone-500 hover:border-stone-300'
+                      }`}
+                    >
+                      {active ? '✕ ' : ''}{al.replace('_', ' ')}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="relative">
+                  <Wallet className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="number"
+                    min={100}
+                    max={50000}
+                    value={budget}
+                    onChange={(e) => setBudget(Number(e.target.value))}
+                    title="Default budget in ₹"
+                    className="w-full rounded-full border border-stone-200 bg-white pl-8 pr-3 py-1.5 text-xs text-stone-800 focus:outline-none focus:ring-2 focus:ring-orange-400"
+                  />
+                </div>
+                <input
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Address (optional)"
+                  className="w-full rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-orange-400"
+                />
+              </div>
+            </div>
+          )}
+
+          {error && (
+            <div className="rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs px-3.5 py-2 text-center">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={busy}
+            className="w-full py-3 rounded-full bg-gradient-to-r from-[#f04a2a] to-orange-500 hover:from-[#de3f20] hover:to-orange-600 disabled:opacity-60 text-white font-bold text-sm shadow-lg shadow-orange-500/30 transition cursor-pointer"
+          >
+            {busy ? 'Please wait...' : mode === 'login' ? 'Login' : 'Register'}
+          </button>
+        </form>
+
+        <div className="flex items-center gap-3 my-3.5">
+          <div className="h-px flex-1 bg-stone-200" />
+          <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">Or</span>
+          <div className="h-px flex-1 bg-stone-200" />
         </div>
+
+        <button
+          type="button"
+          disabled={busy}
+          onClick={handleQuickDemo}
+          className="w-full py-2.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200/90 text-amber-900 font-bold text-xs inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+        >
+          <Zap className="w-3.5 h-3.5 text-amber-600 fill-amber-500" />
+          Instant Demo ({diet}, {city}{allergens.length ? `, no ${allergens[0]}` : ''})
+        </button>
+
+        <p className="text-center text-[11px] text-stone-500 mt-4">
+          {mode === 'signup' ? 'Already have an account? ' : 'New to Twiggy Genie? '}
+          <button
+            type="button"
+            onClick={() => { setMode(mode === 'signup' ? 'login' : 'signup'); setError(null); }}
+            className="font-bold text-[#f04a2a] hover:underline cursor-pointer"
+          >
+            {mode === 'signup' ? 'Login' : 'Register'}
+          </button>
+        </p>
       </div>
+    </div>
+  );
+
+  if (embedded) return card;
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-rose-100/70 via-[#fffaf5] to-amber-100/70 p-4">
+      {card}
     </div>
   );
 }

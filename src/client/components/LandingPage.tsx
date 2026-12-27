@@ -411,7 +411,7 @@ export function LandingPage({ onAuthenticated, notice }: Props) {
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
           onClick={() => setShowAuthModal(false)}
         >
-          <div className="relative w-full max-w-4xl my-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="relative w-full max-w-[430px] my-auto" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               onClick={() => setShowAuthModal(false)}
