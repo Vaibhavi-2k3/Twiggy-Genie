@@ -18,6 +18,7 @@ import {
   viewCart,
 } from '../src/server/commerce.js';
 import { inspectUntrustedText, normalizeAllergens } from '../src/shared/safety.js';
+import { PasswordSchema } from '../src/shared/schemas.js';
 
 let passed = 0;
 
@@ -174,6 +175,15 @@ async function main() {
     assert.equal(isExplicitOrderConfirmation('order something spicy under 300'), false);
     assert.equal(isExplicitOrderConfirmation('make it two'), false);
     assert.equal(isExplicitOrderConfirmation('show me R041 menu'), false);
+  });
+
+  await test('Signup password policy requires uppercase, number, and symbol (e.g. @, _)', () => {
+    assert.equal(PasswordSchema.safeParse('Twiggy@123').success, true);
+    assert.equal(PasswordSchema.safeParse('Food_9').success, true);
+    assert.equal(PasswordSchema.safeParse('twiggy@123').success, false); // missing uppercase
+    assert.equal(PasswordSchema.safeParse('Twiggy@abc').success, false); // missing number
+    assert.equal(PasswordSchema.safeParse('Twiggy123').success, false);  // missing symbol
+    assert.equal(PasswordSchema.safeParse('Tw@1').success, false);       // too short
   });
 
   await test('HTTP contract: POST /api/eval/token + authenticated Streamable HTTP /mcp flow', async () => {

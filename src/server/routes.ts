@@ -59,7 +59,7 @@ function sendError(res: Response, err: unknown): void {
   }
   if (err instanceof z.ZodError) {
     res.status(400).json({
-      error: 'Validation failed',
+      error: err.issues.map((i) => i.message).join('; ') || 'Validation failed',
       code: 'VALIDATION_ERROR',
       issues: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
     });

@@ -26,9 +26,22 @@ export function AuthView({ onAuthenticated }: Props) {
     );
   }
 
+  const passwordChecks = [
+    { label: '6+ characters', ok: password.length >= 6 },
+    { label: '1 uppercase letter (A-Z)', ok: /[A-Z]/.test(password) },
+    { label: '1 number (0-9)', ok: /[0-9]/.test(password) },
+    { label: '1 symbol (e.g., @, _)', ok: /[!@#$%^&*()_\-+=[\]{};:'",.<>?/\\|`~]/.test(password) },
+  ];
+  const isPasswordValid = passwordChecks.every((c) => c.ok);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (mode === 'signup' && !isPasswordValid) {
+      const missing = passwordChecks.filter((c) => !c.ok).map((c) => c.label).join(', ');
+      setError(`Password needs: ${missing}.`);
+      return;
+    }
     setBusy(true);
     try {
       if (mode === 'login') {
@@ -166,9 +179,25 @@ export function AuthView({ onAuthenticated }: Props) {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 minLength={mode === 'signup' ? 6 : 1}
-                placeholder="Min 6 characters"
+                placeholder={mode === 'signup' ? 'e.g. Twiggy@123' : 'Enter password'}
                 className="mt-1 w-full rounded-xl border border-stone-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
               />
+              {mode === 'signup' && (
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {passwordChecks.map((rule) => (
+                    <span
+                      key={rule.label}
+                      className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${
+                        rule.ok
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                          : 'bg-stone-50 border-stone-200 text-stone-500'
+                      }`}
+                    >
+                      {rule.ok ? '✓ ' : ''}{rule.label}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             {mode === 'signup' && (

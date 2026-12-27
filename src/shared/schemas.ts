@@ -42,10 +42,19 @@ export const EvalTokenRequestSchema = z.object({
   budget: z.number().finite().positive().max(100000).default(500),
 });
 
+export const PasswordSchema = z
+  .string()
+  .min(6, 'Password must be at least 6 characters')
+  .max(128)
+  .regex(/[A-Z]/, 'Password must contain at least 1 uppercase letter')
+  .regex(/[A-Za-z]/, 'Password must contain letters')
+  .regex(/[0-9]/, 'Password must contain at least 1 number')
+  .regex(/[!@#$%^&*()_\-+=[\]{};:'",.<>?/\\|`~]/, 'Password must contain at least 1 symbol (e.g., @, _)');
+
 export const SignupRequestSchema = z.object({
   name: z.string().trim().min(1).max(80),
   email: z.string().trim().email().max(120),
-  password: z.string().min(6).max(128),
+  password: PasswordSchema,
   diet: DietSchema.default('veg'),
   allergens: z.array(z.string().trim().min(1)).default([]),
   city: CitySchema.default('Bengaluru'),
