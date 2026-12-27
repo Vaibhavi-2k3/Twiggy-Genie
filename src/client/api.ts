@@ -61,7 +61,41 @@ export const api = {
     city: string;
     address?: string;
     budget: number;
-  }) => apiFetch<{ token: string; user: UserProfile }>('/api/auth/signup', { method: 'POST', body: JSON.stringify(payload) }),
+  }) =>
+    apiFetch<{
+      token: string;
+      user: UserProfile;
+      verification_required?: boolean;
+      otp_delivery?: 'resend' | 'demo_preview';
+      dev_otp?: string;
+    }>('/api/auth/signup', { method: 'POST', body: JSON.stringify(payload) }),
+
+  sendVerificationOtp: () =>
+    apiFetch<{
+      ok: boolean;
+      otp_delivery: 'resend' | 'demo_preview';
+      dev_otp?: string;
+    }>('/api/auth/send-verification-otp', { method: 'POST' }),
+
+  verifyEmailOtp: (payload: { email: string; otp: string }) =>
+    apiFetch<{ ok: boolean; user: UserProfile }>('/api/auth/verify-email', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  forgotPassword: (payload: { email: string }) =>
+    apiFetch<{
+      ok: boolean;
+      message: string;
+      otp_delivery?: 'resend' | 'demo_preview';
+      dev_otp?: string;
+    }>('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify(payload) }),
+
+  resetPassword: (payload: { email: string; otp: string; new_password: string }) =>
+    apiFetch<{ ok: boolean; message: string }>('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   login: (payload: { email: string; password: string }) =>
     apiFetch<{ token: string; user: UserProfile }>('/api/auth/login', { method: 'POST', body: JSON.stringify(payload) }),

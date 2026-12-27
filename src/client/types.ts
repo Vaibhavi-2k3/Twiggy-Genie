@@ -11,6 +11,7 @@ export interface UserProfile {
   lat: number;
   lng: number;
   budget: number;
+  email_verified?: boolean;
   created_at: string;
 }
 

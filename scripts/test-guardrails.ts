@@ -312,6 +312,72 @@ async function main() {
         headers: { Authorization: `Bearer ${token}` },
       });
       assert.equal(ownerDel.status, 200);
+
+      // Email OTP verification + Forgot Password reset end-to-end
+      const testEmail = `otp-${Date.now()}@example.com`;
+      const signupRes = await fetch(`${baseUrl}/api/auth/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'OTP User',
+          email: testEmail,
+          password: 'OldPassword@1',
+          city: 'Bengaluru',
+          diet: 'veg',
+          allergens: [],
+          budget: 500,
+        }),
+      });
+      assert.equal(signupRes.status, 201);
+      const signupData = (await signupRes.json()) as { token: string; user: { email_verified: boolean }; dev_otp?: string };
+      assert.equal(signupData.user.email_verified, false);
+      assert.ok(signupData.dev_otp && /^\d{6}$/.test(signupData.dev_otp));
+
+      const verifyRes = await fetch(`${baseUrl}/api/auth/verify-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: testEmail, otp: signupData.dev_otp }),
+      });
+      assert.equal(verifyRes.status, 200);
+      const verifyData = (await verifyRes.json()) as { user: { email_verified: boolean } };
+      assert.equal(verifyData.user.email_verified, true);
+
+      const forgotRes = await fetch(`${baseUrl}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: testEmail }),
+      });
+      assert.equal(forgotRes.status, 200);
+      const forgotData = (await forgotRes.json()) as { dev_otp?: string };
+      assert.ok(forgotData.dev_otp && /^\d{6}$/.test(forgotData.dev_otp));
+
+      // Weak new password must be rejected
+      const weakReset = await fetch(`${baseUrl}/api/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: testEmail, otp: forgotData.dev_otp, new_password: 'weak' }),
+      });
+      assert.equal(weakReset.status, 400);
+
+      // Valid reset succeeds and revokes old session token
+      const okReset = await fetch(`${baseUrl}/api/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: testEmail, otp: forgotData.dev_otp, new_password: 'NewPassword@9' }),
+      });
+      assert.equal(okReset.status, 200);
+
+      const oldTokCheck = await fetch(`${baseUrl}/api/profile`, {
+        headers: { Authorization: `Bearer ${signupData.token}` },
+      });
+      assert.equal(oldTokCheck.status, 401);
+
+      const newLogin = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: testEmail, password: 'NewPassword@9' }),
+      });
+      assert.equal(newLogin.status, 200);
     } finally {
       server.close();
     }

@@ -5,26 +5,35 @@ import {
   AddToCartInput,
   CITY_VALUES,
   EvalTokenRequestSchema,
+  ForgotPasswordSchema,
   GetMenuInput,
   LoginRequestSchema,
   PlaceOrderInput,
   PreviewOrderInput,
+  ResetPasswordSchema,
   SearchRestaurantsInput,
   SignupRequestSchema,
   UpdateCartItemInput,
   UpdateProfileSchema,
+  VerifyEmailOtpSchema,
   type ChatMessage,
   type ToolCallTrace,
 } from '../shared/schemas.js';
 import {
   authenticateUser,
+  createEmailOtp,
   createEvalUser,
   createUser,
   deleteSession,
+  getUserByEmail,
+  markEmailVerified,
   requireAuth,
+  setUserPassword,
   updateUserProfile,
+  verifyEmailOtp,
   type AuthedRequest,
 } from './auth.js';
+import { sendOtpEmail } from './email.js';
 import {
   addToCart,
   cancelOrder,
@@ -218,8 +227,8 @@ apiRouter.post('/eval/token', (req, res) => {
   }
 });
 
-/** Auth routes (M1) */
-apiRouter.post('/auth/signup', (req, res) => {
+/** Auth routes (M1 + Email OTP + Forgot Password) */
+apiRouter.post('/auth/signup', async (req, res) => {
   try {
     const input = SignupRequestSchema.parse(req.body ?? {});
     const existing = getDb()
@@ -229,8 +238,90 @@ apiRouter.post('/auth/signup', (req, res) => {
       res.status(409).json({ error: 'An account with this email already exists.', code: 'EMAIL_TAKEN' });
       return;
     }
-    const { user, token } = createUser(input);
-    res.status(201).json({ token, user });
+    const { user, token } = createUser({ ...input, emailVerified: false });
+    const { otp, expiresAt } = createEmailOtp(user.id, user.email, 'verify_email');
+    const mail = await sendOtpEmail({ to: user.email, otp, purpose: 'verify_email' });
+
+    res.status(201).json({
+      token,
+      user,
+      verification_required: true,
+      otp_expires_at: expiresAt,
+      otp_delivery: mail.delivery,
+      ...(mail.dev_otp ? { dev_otp: mail.dev_otp } : {}),
+    });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+apiRouter.post('/auth/send-verification-otp', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const user = req.user!;
+    const { otp, expiresAt } = createEmailOtp(user.id, user.email, 'verify_email');
+    const mail = await sendOtpEmail({ to: user.email, otp, purpose: 'verify_email' });
+    res.json({
+      ok: true,
+      otp_expires_at: expiresAt,
+      otp_delivery: mail.delivery,
+      ...(mail.dev_otp ? { dev_otp: mail.dev_otp } : {}),
+    });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+apiRouter.post('/auth/verify-email', (req, res) => {
+  try {
+    const input = VerifyEmailOtpSchema.parse(req.body ?? {});
+    const check = verifyEmailOtp(input.email, input.otp, 'verify_email');
+    if (!check.ok) {
+      res.status(400).json({ error: check.error, code: check.code });
+      return;
+    }
+    const user = markEmailVerified(check.userId);
+    res.json({ ok: true, user });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+apiRouter.post('/auth/forgot-password', async (req, res) => {
+  try {
+    const input = ForgotPasswordSchema.parse(req.body ?? {});
+    const user = getUserByEmail(input.email);
+    if (!user) {
+      // Generic message avoids user enumeration
+      res.json({
+        ok: true,
+        message: 'If an account exists for that email, a 6-digit reset OTP has been generated.',
+      });
+      return;
+    }
+    const { otp, expiresAt } = createEmailOtp(user.id, user.email, 'reset_password');
+    const mail = await sendOtpEmail({ to: user.email, otp, purpose: 'reset_password' });
+    res.json({
+      ok: true,
+      message: 'A 6-digit reset OTP has been generated.',
+      otp_expires_at: expiresAt,
+      otp_delivery: mail.delivery,
+      ...(mail.dev_otp ? { dev_otp: mail.dev_otp } : {}),
+    });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+apiRouter.post('/auth/reset-password', (req, res) => {
+  try {
+    const input = ResetPasswordSchema.parse(req.body ?? {});
+    const check = verifyEmailOtp(input.email, input.otp, 'reset_password');
+    if (!check.ok) {
+      res.status(400).json({ error: check.error, code: check.code });
+      return;
+    }
+    setUserPassword(check.userId, input.new_password);
+    res.json({ ok: true, message: 'Password updated successfully. Please log in with your new password.' });
   } catch (err) {
     sendError(res, err);
   }

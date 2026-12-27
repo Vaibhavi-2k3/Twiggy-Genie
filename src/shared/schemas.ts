@@ -67,6 +67,21 @@ export const LoginRequestSchema = z.object({
   password: z.string().min(1),
 });
 
+export const VerifyEmailOtpSchema = z.object({
+  email: z.string().trim().email(),
+  otp: z.string().trim().regex(/^\d{6}$/, 'OTP must be a 6-digit number'),
+});
+
+export const ForgotPasswordSchema = z.object({
+  email: z.string().trim().email(),
+});
+
+export const ResetPasswordSchema = z.object({
+  email: z.string().trim().email(),
+  otp: z.string().trim().regex(/^\d{6}$/, 'OTP must be a 6-digit number'),
+  new_password: PasswordSchema,
+});
+
 export const UpdateProfileSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   diet: DietSchema.optional(),
@@ -89,6 +104,7 @@ export interface UserProfile {
   lat: number;
   lng: number;
   budget: number;
+  email_verified?: boolean;
   created_at: string;
 }
 

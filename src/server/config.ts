@@ -10,5 +10,9 @@ export const config = {
   highValueThreshold: 2000, // M5: ask again above ₹2,000
   confirmationTtlSeconds: Number(process.env.CONFIRMATION_TTL_SECONDS ?? 600), // 10 min
   sessionTtlDays: 14,
+  // Optional real email delivery via Resend (falls back to honest demo_preview mode)
+  resendApiKey: process.env.RESEND_API_KEY?.trim() || '',
+  emailFrom: process.env.EMAIL_FROM?.trim() || 'Twiggy Genie <onboarding@resend.dev>',
+  otpTtlMinutes: Number(process.env.OTP_TTL_MINUTES ?? 10),
   orderStepSeconds: Number(process.env.ORDER_STEP_SECONDS ?? 12),
 };

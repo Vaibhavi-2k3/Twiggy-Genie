@@ -37,8 +37,24 @@ export function initDb(customDbPath?: string): DatabaseSync {
       lng REAL NOT NULL,
       budget REAL NOT NULL DEFAULT 500,
       is_eval INTEGER NOT NULL DEFAULT 0,
+      email_verified INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS email_otps (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      email TEXT NOT NULL,
+      purpose TEXT NOT NULL CHECK (purpose IN ('verify_email', 'reset_password')),
+      otp_hash TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      expires_at TEXT NOT NULL,
+      consumed_at TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_email_otps_lookup ON email_otps(email, purpose, created_at DESC);
 
     CREATE TABLE IF NOT EXISTS sessions (
       token TEXT PRIMARY KEY,
@@ -149,7 +165,11 @@ export function initDb(customDbPath?: string): DatabaseSync {
     CREATE INDEX IF NOT EXISTS idx_chat_user ON chat_messages(user_id);
   `);
 
-  // Safe migration for existing DBs created before conversations existed
+  // Safe migration for existing DBs created before conversations / email_verified existed
+  const userCols = db.prepare('PRAGMA table_info(users)').all() as unknown as Array<{ name: string }>;
+  if (!userCols.some((c) => c.name === 'email_verified')) {
+    db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1;');
+  }
   const cols = db.prepare('PRAGMA table_info(chat_messages)').all() as unknown as Array<{ name: string }>;
   if (!cols.some((c) => c.name === 'conversation_id')) {
     db.exec('ALTER TABLE chat_messages ADD COLUMN conversation_id TEXT;');
