@@ -101,6 +101,14 @@ export interface ToolCallTrace {
   durationMs: number;
 }
 
+export interface ChatConversation {
+  id: string;
+  title: string;
+  message_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';

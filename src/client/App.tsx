@@ -12,11 +12,13 @@ import { api, getStoredToken, setStoredToken } from './api';
 import { AuthView } from './components/AuthView';
 import { CartPanel } from './components/CartPanel';
 import { ChatPanel } from './components/ChatPanel';
+import { ChatSidebar } from './components/ChatSidebar';
 import { ExplorePanel } from './components/ExplorePanel';
 import { OrdersPanel } from './components/OrdersPanel';
 import { ProfileModal } from './components/ProfileModal';
 import type {
   CartView,
+  ChatConversation,
   ChatMessage,
   OrderRecord,
   SuggestionsResponse,
@@ -33,6 +35,9 @@ export function App() {
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [preferences, setPreferences] = useState<UserPreferences | null>(null);
   const [suggestions, setSuggestions] = useState<SuggestionsResponse | null>(null);
+  const [conversations, setConversations] = useState<ChatConversation[]>([]);
+  const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [cart, setCart] = useState<CartView | null>(null);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -50,12 +55,12 @@ export function App() {
 
   async function hydrateWorkspace() {
     try {
-      const [health, profileRes, cartRes, ordersRes, historyRes, suggRes] = await Promise.all([
+      const [health, profileRes, cartRes, ordersRes, chatsRes, suggRes] = await Promise.all([
         api.health(),
         api.getProfile(),
         api.getCart(),
         api.getOrders(),
-        api.getChatHistory(),
+        api.listChats(),
         api.getSuggestions(),
       ]);
       setLlmConfigured(health.llm_configured);
@@ -63,7 +68,16 @@ export function App() {
       setPreferences(profileRes.preferences);
       setCart(cartRes);
       setOrders(ordersRes.orders);
-      setMessages(historyRes.messages);
+      setConversations(chatsRes.conversations);
+      if (chatsRes.conversations.length > 0) {
+        const latestId = chatsRes.conversations[0].id;
+        setActiveConvId(latestId);
+        const msgRes = await api.getChatMessages(latestId);
+        setMessages(msgRes.messages);
+      } else {
+        setActiveConvId(null);
+        setMessages([]);
+      }
       setSuggestions(suggRes);
     } catch {
       setStoredToken(null);
@@ -99,7 +113,22 @@ export function App() {
     let accText = '';
     const collectedTraces: ToolCallTrace[] = [];
 
-    await api.streamChat(text, {
+    await api.streamChat(text, activeConvId, {
+      onConversation: (conv) => {
+        setActiveConvId(conv.id);
+        setConversations((prev) => {
+          const exists = prev.some((c) => c.id === conv.id);
+          const nextItem: ChatConversation = {
+            id: conv.id,
+            title: conv.title,
+            message_count: exists ? (prev.find((c) => c.id === conv.id)?.message_count ?? 0) + 1 : 1,
+            created_at: conv.created_at,
+            updated_at: conv.updated_at,
+          };
+          const filtered = prev.filter((c) => c.id !== conv.id);
+          return [nextItem, ...filtered];
+        });
+      },
       onToolStart: (name, args) => {
         setLiveTools((prev) => [...prev, { name, args, done: false }]);
       },
@@ -133,6 +162,8 @@ export function App() {
         setStoredToken(null);
         setToken(null);
         setUser(null);
+        setConversations([]);
+        setActiveConvId(null);
         setMessages([]);
         setCart(null);
         setOrders([]);
@@ -159,9 +190,42 @@ export function App() {
     });
   }
 
-  async function handleClearChat() {
-    await api.clearChatHistory();
+  async function handleNewChat() {
+    if (streaming) return;
+    setActiveConvId(null);
     setMessages([]);
+  }
+
+  async function handleSelectChat(id: string) {
+    if (streaming || id === activeConvId) return;
+    try {
+      const res = await api.getChatMessages(id);
+      setActiveConvId(id);
+      setMessages(res.messages);
+    } catch {
+      // ignore if deleted
+    }
+  }
+
+  async function handleDeleteChat(id: string) {
+    await api.deleteChat(id).catch(() => {});
+    setConversations((prev) => prev.filter((c) => c.id !== id));
+    if (activeConvId === id) {
+      setActiveConvId(null);
+      setMessages([]);
+    }
+  }
+
+  async function handleClearChat() {
+    if (activeConvId) {
+      await api.clearChatHistory(activeConvId);
+      setMessages([]);
+      setConversations((prev) =>
+        prev.map((c) => (c.id === activeConvId ? { ...c, title: 'New chat', message_count: 0 } : c)),
+      );
+    } else {
+      setMessages([]);
+    }
   }
 
   async function handleLogout() {
@@ -169,6 +233,8 @@ export function App() {
     setStoredToken(null);
     setToken(null);
     setUser(null);
+    setConversations([]);
+    setActiveConvId(null);
     setMessages([]);
     setCart(null);
     setOrders([]);
@@ -236,10 +302,21 @@ export function App() {
         </div>
       </header>
 
-      {/* Main 2-column workspace */}
-      <main className="flex-1 min-h-0 max-w-7xl w-full mx-auto p-3 md:p-4 grid lg:grid-cols-12 gap-3 md:gap-4">
-        {/* Left: Genie Chat */}
-        <section className="lg:col-span-7 xl:col-span-8 min-h-0 h-full">
+      {/* Main workspace: Past Chats sidebar + Genie Chat + Right Tabs */}
+      <main className="flex-1 min-h-0 max-w-[1600px] w-full mx-auto p-3 md:p-4 flex flex-col lg:flex-row gap-3 md:gap-4 overflow-y-auto lg:overflow-hidden">
+        <div className="hidden md:flex h-full min-h-0">
+          <ChatSidebar
+            conversations={conversations}
+            activeId={activeConvId}
+            open={sidebarOpen}
+            onClose={() => setSidebarOpen(false)}
+            onNewChat={handleNewChat}
+            onSelectChat={handleSelectChat}
+            onDeleteChat={handleDeleteChat}
+          />
+        </div>
+
+        <section className="flex-1 min-w-0 min-h-[460px] lg:min-h-0 h-full">
           <ChatPanel
             user={user}
             messages={messages}
@@ -251,11 +328,13 @@ export function App() {
             llmConfigured={llmConfigured}
             onSend={handleSendMessage}
             onClearChat={handleClearChat}
+            sidebarOpen={sidebarOpen}
+            onToggleSidebar={() => setSidebarOpen((v) => !v)}
           />
         </section>
 
         {/* Right: Tabbed Cart / Orders / Explore */}
-        <aside className="lg:col-span-5 xl:col-span-4 min-h-0 h-full flex flex-col bg-white rounded-2xl border border-stone-200/80 shadow-sm overflow-hidden">
+        <aside className="w-full lg:w-80 xl:w-96 shrink-0 min-h-[380px] lg:min-h-0 lg:h-full flex flex-col bg-white rounded-2xl border border-stone-200/80 shadow-sm overflow-hidden">
           <div className="grid grid-cols-3 border-b border-stone-100 bg-stone-50/70 p-1 gap-1 shrink-0">
             <button
               type="button"
@@ -317,6 +396,22 @@ export function App() {
           </div>
         </aside>
       </main>
+
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-40 bg-black/30 md:hidden flex p-3" onClick={() => setSidebarOpen(false)}>
+          <div className="h-full" onClick={(e) => e.stopPropagation()}>
+            <ChatSidebar
+              conversations={conversations}
+              activeId={activeConvId}
+              open={true}
+              onClose={() => setSidebarOpen(false)}
+              onNewChat={() => { void handleNewChat(); setSidebarOpen(false); }}
+              onSelectChat={(id) => { void handleSelectChat(id); setSidebarOpen(false); }}
+              onDeleteChat={(id) => void handleDeleteChat(id)}
+            />
+          </div>
+        </div>
+      )}
 
       {showProfile && (
         <ProfileModal

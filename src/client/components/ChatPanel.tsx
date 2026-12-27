@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Mic,
   MicOff,
+  PanelLeft,
   Send,
   Sparkles,
   Trash2,
@@ -27,6 +28,8 @@ interface Props {
   llmConfigured: boolean;
   onSend: (text: string) => void;
   onClearChat: () => void;
+  onToggleSidebar?: () => void;
+  sidebarOpen?: boolean;
 }
 
 function ToolTraceList({ trace }: { trace: ToolCallTrace[] }) {
@@ -135,6 +138,8 @@ export function ChatPanel({
   llmConfigured,
   onSend,
   onClearChat,
+  onToggleSidebar,
+  sidebarOpen,
 }: Props) {
   const [input, setInput] = useState('');
   const [listening, setListening] = useState(false);
@@ -335,6 +340,20 @@ export function ChatPanel({
       {/* Header */}
       <div className="px-4 py-3 border-b border-stone-100 flex items-center justify-between bg-gradient-to-r from-orange-50/70 to-white">
         <div className="flex items-center gap-2.5">
+          {onToggleSidebar && (
+            <button
+              type="button"
+              onClick={onToggleSidebar}
+              title={sidebarOpen ? 'Hide past chats' : 'Show past chats'}
+              className={`p-2 rounded-lg border transition cursor-pointer ${
+                sidebarOpen
+                  ? 'bg-orange-50 border-orange-200 text-orange-700'
+                  : 'border-transparent text-stone-500 hover:bg-stone-100'
+              }`}
+            >
+              <PanelLeft className="w-4 h-4" />
+            </button>
+          )}
           <div className="w-8 h-8 rounded-xl bg-orange-600 text-white flex items-center justify-center">
             <Bot className="w-4 h-4" />
           </div>

@@ -1,5 +1,6 @@
 import type {
   CartView,
+  ChatConversation,
   ChatMessage,
   Diet,
   OrderPreview,
@@ -143,19 +144,46 @@ export const api = {
   cancelOrder: (orderId: string) =>
     apiFetch<OrderRecord>(`/api/orders/${encodeURIComponent(orderId)}/cancel`, { method: 'POST' }),
 
-  getChatHistory: () => apiFetch<{ messages: ChatMessage[] }>('/api/chat/history'),
+  listChats: () => apiFetch<{ conversations: ChatConversation[] }>('/api/chats'),
 
-  clearChatHistory: () => apiFetch<{ ok: boolean }>('/api/chat/history', { method: 'DELETE' }),
+  createChat: (title?: string) =>
+    apiFetch<{ conversation: ChatConversation }>('/api/chats', {
+      method: 'POST',
+      body: JSON.stringify({ title }),
+    }),
+
+  getChatMessages: (conversationId: string) =>
+    apiFetch<{ conversation: ChatConversation; messages: ChatMessage[] }>(
+      `/api/chats/${encodeURIComponent(conversationId)}/messages`,
+    ),
+
+  deleteChat: (conversationId: string) =>
+    apiFetch<{ ok: boolean }>(`/api/chats/${encodeURIComponent(conversationId)}`, {
+      method: 'DELETE',
+    }),
+
+  getChatHistory: (conversationId?: string) =>
+    apiFetch<{ messages: ChatMessage[] }>(
+      conversationId ? `/api/chat/history?conversation_id=${encodeURIComponent(conversationId)}` : '/api/chat/history',
+    ),
+
+  clearChatHistory: (conversationId?: string) =>
+    apiFetch<{ ok: boolean }>(
+      conversationId ? `/api/chat/history?conversation_id=${encodeURIComponent(conversationId)}` : '/api/chat/history',
+      { method: 'DELETE' },
+    ),
 
   async streamChat(
     message: string,
+    conversationId: string | null,
     handlers: {
+      onConversation?: (conv: { id: string; title: string; created_at: string; updated_at: string }) => void;
       onToolStart?: (name: string, args: Record<string, unknown>) => void;
       onToolResult?: (trace: ToolCallTrace) => void;
       onToken?: (chunk: string) => void;
       onCart?: (cart: CartView) => void;
       onOrders?: (orders: OrderRecord[]) => void;
-      onDone?: (payload: { message: ChatMessage; latency_ms: number }) => void;
+      onDone?: (payload: { conversation_id: string; message: ChatMessage; latency_ms: number }) => void;
       onError?: (err: string) => void;
       onUnauthorized?: () => void;
     },
@@ -167,7 +195,7 @@ export const api = {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ message }),
+      body: JSON.stringify({ message, conversation_id: conversationId ?? undefined }),
     });
 
     if (res.status === 401) {
@@ -203,7 +231,8 @@ export const api = {
         }
         if (!dataRaw) continue;
         const parsed = JSON.parse(dataRaw);
-        if (eventName === 'tool_start') handlers.onToolStart?.(parsed.name, parsed.args);
+        if (eventName === 'conversation') handlers.onConversation?.(parsed);
+        else if (eventName === 'tool_start') handlers.onToolStart?.(parsed.name, parsed.args);
         else if (eventName === 'tool_result') handlers.onToolResult?.(parsed);
         else if (eventName === 'token') handlers.onToken?.(parsed.chunk);
         else if (eventName === 'cart') handlers.onCart?.(parsed);

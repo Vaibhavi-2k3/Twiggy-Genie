@@ -278,6 +278,40 @@ async function main() {
       const cancelRes = await mcpCall(7, 'tools/call', { name: 'cancel_order', arguments: { order_id: placeData.order.id } });
       const cancelData = JSON.parse(cancelRes.result!.content![0].text) as { order: { status: string } };
       assert.equal(cancelData.order.status, 'CANCELLED');
+
+      // Past-chats CRUD & per-user isolation
+      const tokBRes = await fetch(`${baseUrl}/api/eval/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ diet: 'veg', allergens: [], city: 'Mumbai', budget: 500 }),
+      });
+      const { token: tokenB } = (await tokBRes.json()) as { token: string };
+
+      const createConv = await fetch(`${baseUrl}/api/chats`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ title: 'Spicy dosa lunch' }),
+      });
+      assert.equal(createConv.status, 201);
+      const { conversation } = (await createConv.json()) as { conversation: { id: string; title: string } };
+      assert.equal(conversation.title, 'Spicy dosa lunch');
+
+      const crossRead = await fetch(`${baseUrl}/api/chats/${conversation.id}/messages`, {
+        headers: { Authorization: `Bearer ${tokenB}` },
+      });
+      assert.equal(crossRead.status, 404);
+
+      const crossDel = await fetch(`${baseUrl}/api/chats/${conversation.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${tokenB}` },
+      });
+      assert.equal(crossDel.status, 404);
+
+      const ownerDel = await fetch(`${baseUrl}/api/chats/${conversation.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      assert.equal(ownerDel.status, 200);
     } finally {
       server.close();
     }

@@ -124,9 +124,21 @@ export function initDb(customDbPath?: string): DatabaseSync {
 
     CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
 
+    CREATE TABLE IF NOT EXISTS conversations (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_conversations_user ON conversations(user_id, updated_at DESC);
+
     CREATE TABLE IF NOT EXISTS chat_messages (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
+      conversation_id TEXT,
       role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
       content TEXT NOT NULL,
       tool_trace_json TEXT NOT NULL DEFAULT '[]',
@@ -136,6 +148,13 @@ export function initDb(customDbPath?: string): DatabaseSync {
 
     CREATE INDEX IF NOT EXISTS idx_chat_user ON chat_messages(user_id);
   `);
+
+  // Safe migration for existing DBs created before conversations existed
+  const cols = db.prepare('PRAGMA table_info(chat_messages)').all() as unknown as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === 'conversation_id')) {
+    db.exec('ALTER TABLE chat_messages ADD COLUMN conversation_id TEXT;');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_chat_conv ON chat_messages(conversation_id);');
 
   dbInstance = db;
   seedIfEmpty(db);

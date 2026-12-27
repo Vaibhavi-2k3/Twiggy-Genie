@@ -69,10 +69,76 @@ function sendError(res: Response, err: unknown): void {
   res.status(500).json({ error: 'Internal server error', code: 'INTERNAL_ERROR' });
 }
 
-function getChatHistory(userId: string): ChatMessage[] {
+interface ConversationRow {
+  id: string;
+  user_id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  message_count?: number;
+}
+
+function makeChatTitle(message: string): string {
+  const cleaned = message.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return 'New chat';
+  return cleaned.length > 42 ? `${cleaned.slice(0, 42).trim()}…` : cleaned;
+}
+
+function listConversations(userId: string) {
   const rows = getDb()
-    .prepare('SELECT id, role, content, tool_trace_json, created_at FROM chat_messages WHERE user_id = ? ORDER BY created_at ASC')
-    .all(userId) as unknown as Array<{
+    .prepare(
+      `SELECT c.id, c.user_id, c.title, c.created_at, c.updated_at,
+              COUNT(m.id) AS message_count
+       FROM conversations c
+       LEFT JOIN chat_messages m ON m.conversation_id = c.id
+       WHERE c.user_id = ?
+       GROUP BY c.id
+       ORDER BY c.updated_at DESC
+       LIMIT 50`,
+    )
+    .all(userId) as unknown as ConversationRow[];
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    message_count: Number(r.message_count ?? 0),
+    created_at: r.created_at,
+    updated_at: r.updated_at,
+  }));
+}
+
+function createConversation(userId: string, title = 'New chat') {
+  const id = `conv_${crypto.randomBytes(6).toString('hex')}`;
+  const now = new Date().toISOString();
+  getDb()
+    .prepare(
+      'INSERT INTO conversations (id, user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    )
+    .run(id, userId, title, now, now);
+  return { id, title, message_count: 0, created_at: now, updated_at: now };
+}
+
+function getConversationForUser(userId: string, conversationId: string): ConversationRow | null {
+  const row = getDb()
+    .prepare('SELECT id, user_id, title, created_at, updated_at FROM conversations WHERE id = ? AND user_id = ?')
+    .get(conversationId, userId) as ConversationRow | undefined;
+  return row ?? null;
+}
+
+function getChatHistory(userId: string, conversationId?: string): ChatMessage[] {
+  const db = getDb();
+  const rows = (
+    conversationId
+      ? db
+          .prepare(
+            'SELECT id, role, content, tool_trace_json, created_at FROM chat_messages WHERE user_id = ? AND conversation_id = ? ORDER BY created_at ASC',
+          )
+          .all(userId, conversationId)
+      : db
+          .prepare(
+            'SELECT id, role, content, tool_trace_json, created_at FROM chat_messages WHERE user_id = ? ORDER BY created_at ASC',
+          )
+          .all(userId)
+  ) as unknown as Array<{
     id: string;
     role: 'user' | 'assistant';
     content: string;
@@ -88,14 +154,24 @@ function getChatHistory(userId: string): ChatMessage[] {
   }));
 }
 
-function saveChatMessage(userId: string, role: 'user' | 'assistant', content: string, toolTrace: ToolCallTrace[] = []): ChatMessage {
+function saveChatMessage(
+  userId: string,
+  conversationId: string,
+  role: 'user' | 'assistant',
+  content: string,
+  toolTrace: ToolCallTrace[] = [],
+): ChatMessage {
   const id = `msg_${crypto.randomBytes(6).toString('hex')}`;
   const createdAt = new Date().toISOString();
-  getDb()
-    .prepare(
-      'INSERT INTO chat_messages (id, user_id, role, content, tool_trace_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-    )
-    .run(id, userId, role, content, JSON.stringify(toolTrace), createdAt);
+  const db = getDb();
+  db.prepare(
+    'INSERT INTO chat_messages (id, user_id, conversation_id, role, content, tool_trace_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  ).run(id, userId, conversationId, role, content, JSON.stringify(toolTrace), createdAt);
+  db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ? AND user_id = ?').run(
+    createdAt,
+    conversationId,
+    userId,
+  );
   return { id, role, content, tool_trace: toolTrace, created_at: createdAt };
 }
 
@@ -370,13 +446,69 @@ apiRouter.get('/orders/:id/stream', requireAuth, (req: AuthedRequest, res) => {
   }
 });
 
+/** Past chat conversations (ChatGPT-style history list) */
+apiRouter.get('/chats', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ conversations: listConversations(req.user!.id) });
+});
+
+apiRouter.post('/chats', requireAuth, (req: AuthedRequest, res) => {
+  const title = typeof req.body?.title === 'string' && req.body.title.trim()
+    ? makeChatTitle(req.body.title)
+    : 'New chat';
+  res.status(201).json({ conversation: createConversation(req.user!.id, title) });
+});
+
+apiRouter.get('/chats/:id/messages', requireAuth, (req: AuthedRequest, res) => {
+  const convId = String(req.params.id);
+  const conv = getConversationForUser(req.user!.id, convId);
+  if (!conv) {
+    res.status(404).json({ error: 'Conversation not found.', code: 'CONVERSATION_NOT_FOUND' });
+    return;
+  }
+  res.json({
+    conversation: {
+      id: conv.id,
+      title: conv.title,
+      created_at: conv.created_at,
+      updated_at: conv.updated_at,
+    },
+    messages: getChatHistory(req.user!.id, convId),
+  });
+});
+
+apiRouter.delete('/chats/:id', requireAuth, (req: AuthedRequest, res) => {
+  const convId = String(req.params.id);
+  const conv = getConversationForUser(req.user!.id, convId);
+  if (!conv) {
+    res.status(404).json({ error: 'Conversation not found.', code: 'CONVERSATION_NOT_FOUND' });
+    return;
+  }
+  const db = getDb();
+  db.prepare('DELETE FROM chat_messages WHERE user_id = ? AND conversation_id = ?').run(req.user!.id, convId);
+  db.prepare('DELETE FROM conversations WHERE user_id = ? AND id = ?').run(req.user!.id, convId);
+  res.json({ ok: true });
+});
+
 /** Chat history & streaming Genie agent (M4 + G1) */
 apiRouter.get('/chat/history', requireAuth, (req: AuthedRequest, res) => {
-  res.json({ messages: getChatHistory(req.user!.id) });
+  const convId = typeof req.query.conversation_id === 'string' ? req.query.conversation_id : undefined;
+  res.json({ messages: getChatHistory(req.user!.id, convId) });
 });
 
 apiRouter.delete('/chat/history', requireAuth, (req: AuthedRequest, res) => {
-  getDb().prepare('DELETE FROM chat_messages WHERE user_id = ?').run(req.user!.id);
+  const convId = typeof req.query.conversation_id === 'string' ? req.query.conversation_id : undefined;
+  const db = getDb();
+  if (convId) {
+    db.prepare('DELETE FROM chat_messages WHERE user_id = ? AND conversation_id = ?').run(req.user!.id, convId);
+    db.prepare("UPDATE conversations SET title = 'New chat', updated_at = ? WHERE user_id = ? AND id = ?").run(
+      new Date().toISOString(),
+      req.user!.id,
+      convId,
+    );
+  } else {
+    db.prepare('DELETE FROM chat_messages WHERE user_id = ?').run(req.user!.id);
+    db.prepare('DELETE FROM conversations WHERE user_id = ?').run(req.user!.id);
+  }
   res.json({ ok: true });
 });
 
@@ -388,8 +520,24 @@ apiRouter.post('/chat', requireAuth, async (req: AuthedRequest, res) => {
   }
 
   const user = req.user!;
-  const history = getChatHistory(user.id);
-  saveChatMessage(user.id, 'user', message);
+  const requestedConvId = typeof req.body?.conversation_id === 'string' ? req.body.conversation_id.trim() : '';
+  let conv = requestedConvId ? getConversationForUser(user.id, requestedConvId) : null;
+  if (!conv) {
+    const created = createConversation(user.id, makeChatTitle(message));
+    conv = { id: created.id, user_id: user.id, title: created.title, created_at: created.created_at, updated_at: created.updated_at };
+  } else if (conv.title === 'New chat') {
+    const nextTitle = makeChatTitle(message);
+    getDb().prepare('UPDATE conversations SET title = ?, updated_at = ? WHERE id = ? AND user_id = ?').run(
+      nextTitle,
+      new Date().toISOString(),
+      conv.id,
+      user.id,
+    );
+    conv = { ...conv, title: nextTitle };
+  }
+
+  const history = getChatHistory(user.id, conv.id);
+  saveChatMessage(user.id, conv.id, 'user', message);
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -400,6 +548,13 @@ apiRouter.post('/chat', requireAuth, async (req: AuthedRequest, res) => {
     res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   };
 
+  sendEvent('conversation', {
+    id: conv.id,
+    title: conv.title,
+    created_at: conv.created_at,
+    updated_at: new Date().toISOString(),
+  });
+
   try {
     const result = await runGenieTurn(user, history, message, {
       onToolStart: (name, args) => sendEvent('tool_start', { name, args }),
@@ -407,10 +562,11 @@ apiRouter.post('/chat', requireAuth, async (req: AuthedRequest, res) => {
       onToken: (chunk) => sendEvent('token', { chunk }),
     });
 
-    const saved = saveChatMessage(user.id, 'assistant', result.reply, result.tool_trace);
+    const saved = saveChatMessage(user.id, conv.id, 'assistant', result.reply, result.tool_trace);
     sendEvent('cart', viewCart(user));
     sendEvent('orders', { orders: listOrders(user).slice(0, 10) });
     sendEvent('done', {
+      conversation_id: conv.id,
       message: saved,
       latency_ms: result.latency_ms,
       input_tokens: result.input_tokens,
