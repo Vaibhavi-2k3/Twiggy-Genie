@@ -6,9 +6,10 @@ import { ALLERGEN_OPTIONS, CITIES, DIET_OPTIONS, type Diet, type UserProfile } f
 interface Props {
   onAuthenticated: (user: UserProfile, token: string) => void;
   notice?: string | null;
+  embedded?: boolean;
 }
 
-export function AuthView({ onAuthenticated, notice }: Props) {
+export function AuthView({ onAuthenticated, notice, embedded = false }: Props) {
   const [mode, setMode] = useState<'login' | 'signup'>('signup');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -91,8 +92,8 @@ export function AuthView({ onAuthenticated, notice }: Props) {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-orange-50 via-[#fffaf5] to-amber-50 p-4">
-      <div className="w-full max-w-4xl grid md:grid-cols-2 bg-white rounded-3xl shadow-xl border border-orange-100 overflow-hidden">
+    <div className={embedded ? 'w-full' : 'min-h-screen flex items-center justify-center bg-gradient-to-br from-orange-50 via-[#fffaf5] to-amber-50 p-4'}>
+      <div className="w-full max-w-4xl grid md:grid-cols-2 bg-white rounded-3xl shadow-2xl border border-orange-100 overflow-hidden mx-auto">
         {/* Left brand panel */}
         <div className="bg-gradient-to-br from-orange-600 to-amber-500 p-8 md:p-10 text-white flex flex-col justify-between">
           <div>

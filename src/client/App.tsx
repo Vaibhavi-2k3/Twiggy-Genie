@@ -9,11 +9,11 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { api, getStoredToken, setStoredToken } from './api';
-import { AuthView } from './components/AuthView';
 import { CartPanel } from './components/CartPanel';
 import { ChatPanel } from './components/ChatPanel';
 import { ChatSidebar } from './components/ChatSidebar';
 import { ExplorePanel } from './components/ExplorePanel';
+import { LandingPage } from './components/LandingPage';
 import { OrdersPanel } from './components/OrdersPanel';
 import { ProfileModal } from './components/ProfileModal';
 import type {
@@ -250,7 +250,7 @@ export function App() {
 
   if (!token || !user) {
     return (
-      <AuthView
+      <LandingPage
         notice={sessionNotice}
         onAuthenticated={(newUser, newToken) => {
           setSessionNotice(null);
