@@ -30,6 +30,7 @@ type RightTab = 'cart' | 'orders' | 'explore';
 export function App() {
   const [token, setToken] = useState<string | null>(getStoredToken());
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [preferences, setPreferences] = useState<UserPreferences | null>(null);
   const [suggestions, setSuggestions] = useState<SuggestionsResponse | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -128,6 +129,18 @@ export function App() {
         setStreamingText('');
         setLiveTools([]);
       },
+      onUnauthorized: () => {
+        setStoredToken(null);
+        setToken(null);
+        setUser(null);
+        setMessages([]);
+        setCart(null);
+        setOrders([]);
+        setStreaming(false);
+        setStreamingText('');
+        setLiveTools([]);
+        setSessionNotice('Your session expired (server restarted). Please log in or start a new demo session.');
+      },
       onError: (err) => {
         setMessages((prev) => [
           ...prev,
@@ -172,7 +185,9 @@ export function App() {
   if (!token || !user) {
     return (
       <AuthView
+        notice={sessionNotice}
         onAuthenticated={(newUser, newToken) => {
+          setSessionNotice(null);
           setUser(newUser);
           setToken(newToken);
         }}

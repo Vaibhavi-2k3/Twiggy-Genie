@@ -157,6 +157,7 @@ export const api = {
       onOrders?: (orders: OrderRecord[]) => void;
       onDone?: (payload: { message: ChatMessage; latency_ms: number }) => void;
       onError?: (err: string) => void;
+      onUnauthorized?: () => void;
     },
   ): Promise<void> {
     const token = getStoredToken();
@@ -169,9 +170,14 @@ export const api = {
       body: JSON.stringify({ message }),
     });
 
+    if (res.status === 401) {
+      handlers.onUnauthorized?.();
+      return;
+    }
+
     if (!res.ok || !res.body) {
-      const text = await res.text().catch(() => 'Stream failed');
-      handlers.onError?.(text);
+      const data = await res.json().catch(() => null);
+      handlers.onError?.(data?.error || `Request failed (${res.status})`);
       return;
     }
 

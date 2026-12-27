@@ -5,9 +5,10 @@ import { ALLERGEN_OPTIONS, CITIES, DIET_OPTIONS, type Diet, type UserProfile } f
 
 interface Props {
   onAuthenticated: (user: UserProfile, token: string) => void;
+  notice?: string | null;
 }
 
-export function AuthView({ onAuthenticated }: Props) {
+export function AuthView({ onAuthenticated, notice }: Props) {
   const [mode, setMode] = useState<'login' | 'signup'>('signup');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -126,6 +127,12 @@ export function AuthView({ onAuthenticated }: Props) {
 
         {/* Right form panel */}
         <div className="p-8 md:p-10">
+          {notice && (
+            <div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs px-3 py-2">
+              {notice}
+            </div>
+          )}
+
           <div className="flex gap-1 bg-stone-100 p-1 rounded-xl mb-6">
             <button
               type="button"

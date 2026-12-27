@@ -140,12 +140,27 @@ export function ChatPanel({
   const [listening, setListening] = useState(false);
   const [speakReplies, setSpeakReplies] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
-  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const recognitionRef = useRef<{ stop: () => void; abort: () => void } | null>(null);
+  const userStoppedVoiceRef = useRef(true);
+  const voiceBaseTextRef = useRef('');
+  const voiceFinalChunkRef = useRef('');
   const lastSpokenIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, streamingText, liveTools]);
+
+  // Clean up mic on unmount so it never stays stuck on
+  useEffect(() => {
+    return () => {
+      userStoppedVoiceRef.current = true;
+      try {
+        recognitionRef.current?.abort();
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
 
   // Bonus: read out new assistant replies when voice output toggle is ON
   useEffect(() => {
@@ -160,58 +175,150 @@ export function ChatPanel({
     }
   }, [messages, streaming, speakReplies]);
 
+  function stopVoice() {
+    userStoppedVoiceRef.current = true;
+    try {
+      recognitionRef.current?.stop();
+    } catch {
+      // ignore
+    }
+    recognitionRef.current = null;
+    setListening(false);
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (listening) stopVoice();
     if (!input.trim() || streaming) return;
     const text = input.trim();
     setInput('');
+    voiceBaseTextRef.current = '';
+    voiceFinalChunkRef.current = '';
     onSend(text);
   }
 
-  // Bonus: Voice input using browser Web Speech API
+  // Bonus: True toggle voice input (click once to turn ON, click again to turn OFF).
+  // Rebuilds transcript from e.results each event so words NEVER duplicate!
   function toggleVoice() {
     if (listening) {
-      recognitionRef.current?.stop();
-      setListening(false);
+      stopVoice();
       return;
     }
-    const SpeechRec =
-      (window as unknown as Record<string, new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onend: () => void;
-        onerror: () => void;
-        start: () => void;
-        stop: () => void;
-      }>).SpeechRecognition ||
-      (window as unknown as Record<string, new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onend: () => void;
-        onerror: () => void;
-        start: () => void;
-        stop: () => void;
-      }>).webkitSpeechRecognition;
+
+    type BrowserSpeechRecognition = {
+      lang: string;
+      continuous: boolean;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onresult: (e: {
+        results: ArrayLike<{
+          isFinal: boolean;
+          0?: { transcript: string };
+        }>;
+      }) => void;
+      onend: () => void;
+      onerror: (e: { error?: string }) => void;
+      start: () => void;
+      stop: () => void;
+      abort: () => void;
+    };
+
+    const win = window as unknown as Record<string, (new () => BrowserSpeechRecognition) | undefined>;
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
 
     if (!SpeechRec) {
       alert('Voice input requires a Chromium browser (Chrome / Edge).');
       return;
     }
 
-    const rec = new SpeechRec();
-    rec.lang = 'en-IN';
-    rec.interimResults = false;
-    rec.onresult = (e) => {
-      const transcript = e.results[0]?.[0]?.transcript || '';
-      if (transcript) setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+    userStoppedVoiceRef.current = false;
+    voiceBaseTextRef.current = input.trim();
+    voiceFinalChunkRef.current = '';
+
+    const startSession = () => {
+      const rec = new SpeechRec();
+      rec.lang = 'en-IN';
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+
+      rec.onresult = (e) => {
+        let finalPart = '';
+        let interimPart = '';
+
+        for (let i = 0; i < e.results.length; i++) {
+          const res = e.results[i];
+          const text = (res?.[0]?.transcript || '').trim();
+          if (!text) continue;
+          if (res.isFinal) {
+            finalPart = finalPart ? `${finalPart} ${text}` : text;
+          } else {
+            interimPart = interimPart ? `${interimPart} ${text}` : text;
+          }
+        }
+
+        // Track finalized speech for this session so if browser restarts on pause,
+        // we commit it cleanly once into voiceBaseTextRef without duplicating.
+        voiceFinalChunkRef.current = finalPart;
+
+        const combined = [voiceBaseTextRef.current, finalPart, interimPart]
+          .filter(Boolean)
+          .join(' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+
+        setInput(combined);
+      };
+
+      rec.onerror = (e) => {
+        // Ignore harmless no-speech events while listening; stop on permission/fatal errors
+        if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed' || e?.error === 'audio-capture') {
+          userStoppedVoiceRef.current = true;
+          setListening(false);
+          recognitionRef.current = null;
+          alert('Microphone access was blocked. Allow mic permission in your browser and try again.');
+        }
+      };
+
+      rec.onend = () => {
+        // Commit finalized text before deciding whether to restart
+        if (voiceFinalChunkRef.current) {
+          voiceBaseTextRef.current = [voiceBaseTextRef.current, voiceFinalChunkRef.current]
+            .filter(Boolean)
+            .join(' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+          voiceFinalChunkRef.current = '';
+          setInput(voiceBaseTextRef.current);
+        }
+
+        // Keep mic ON until the user explicitly clicks it again to stop
+        if (!userStoppedVoiceRef.current) {
+          try {
+            startSession();
+          } catch {
+            userStoppedVoiceRef.current = true;
+            setListening(false);
+            recognitionRef.current = null;
+          }
+        } else {
+          setListening(false);
+          recognitionRef.current = null;
+        }
+      };
+
+      recognitionRef.current = rec;
+      rec.start();
     };
-    rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
-    recognitionRef.current = rec;
-    setListening(true);
-    rec.start();
+
+    try {
+      setListening(true);
+      startSession();
+    } catch {
+      userStoppedVoiceRef.current = true;
+      setListening(false);
+      recognitionRef.current = null;
+    }
   }
 
   const starterChips = [
@@ -358,33 +465,49 @@ export function ChatPanel({
       </div>
 
       {/* Composer */}
-      <form onSubmit={handleSubmit} className="p-3 border-t border-stone-100 bg-stone-50/60 flex items-center gap-2">
-        <button
-          type="button"
-          onClick={toggleVoice}
-          title={listening ? 'Stop listening' : 'Voice input (en-IN)'}
-          className={`p-2.5 rounded-xl border transition cursor-pointer ${
-            listening
-              ? 'bg-red-500 border-red-500 text-white animate-pulse'
-              : 'bg-white border-stone-200 text-stone-500 hover:text-orange-600'
-          }`}
-        >
-          {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-        </button>
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder='Say "order something spicy under ₹300" or "make it two"...'
-          className="flex-1 rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
-        />
-        <button
-          type="submit"
-          disabled={streaming || !input.trim()}
-          className="px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
-        >
-          <Send className="w-4 h-4" />
-        </button>
-      </form>
+      <div className="border-t border-stone-100 bg-stone-50/60">
+        {listening && (
+          <div className="px-4 pt-2 flex items-center justify-between text-[11px] font-medium text-red-600">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+              Listening… speak clearly, then click the mic button again to stop.
+            </span>
+          </div>
+        )}
+        <form onSubmit={handleSubmit} className="p-3 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleVoice}
+            aria-pressed={listening}
+            title={listening ? 'Click to stop microphone' : 'Click to turn microphone on (en-IN)'}
+            className={`p-2.5 rounded-xl border transition cursor-pointer ${
+              listening
+                ? 'bg-red-500 border-red-500 text-white shadow-sm ring-2 ring-red-200'
+                : 'bg-white border-stone-200 text-stone-500 hover:text-orange-600'
+            }`}
+          >
+            {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+          </button>
+          <input
+            value={input}
+            onChange={(e) => {
+              setInput(e.target.value);
+              if (!listening) {
+                voiceBaseTextRef.current = e.target.value;
+              }
+            }}
+            placeholder={listening ? 'Listening...' : 'Say "order something spicy under ₹300" or "make it two"...'}
+            className="flex-1 rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
+          />
+          <button
+            type="submit"
+            disabled={streaming || !input.trim()}
+            className="px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <Send className="w-4 h-4" />
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
